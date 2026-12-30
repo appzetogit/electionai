@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- App khulne se pehle chat/login screen aane tak. Emblem theek wahin hai jahan Android 12+ ka apna splash use rakhta hai, isliye jhatka nahi lagta. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:drawable="@color/logo_bg" />
+    <item android:width="288dp" android:height="288dp" android:gravity="center" android:drawable="@drawable/splash_emblem" />
+    <!-- gravity=center me top ka aadha hi neeche khisakta hai: 284 / 2 = 142dp -->
+    <item android:width="240dp" android:height="135dp" android:gravity="center" android:top="284dp" android:drawable="@drawable/splash_name" />
+</layer-list>

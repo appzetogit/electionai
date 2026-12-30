@@ -1,0 +1,13 @@
+<resources>
+
+    <!-- Android 12+ apna splash zaroor dikhata hai. Usi emblem aur rang se, taaki dono ek lagein. -->
+    <style name="AppTheme" parent="Theme.AppCompat.Light.NoActionBar">
+        <item name="android:windowSplashScreenBackground">@color/logo_bg</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/splash_emblem</item>
+        <item name="android:textViewStyle">@style/AppText</item>
+        <item name="android:windowBackground">@drawable/splash</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:editTextBackground">@drawable/rn_edit_text_material</item>
+    </style>
+
+</resources>

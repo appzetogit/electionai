@@ -1,0 +1,6 @@
+{
+  "extends": "@react-native/typescript-config",
+  "compilerOptions": { "types": [], "noUncheckedIndexedAccess": true },
+  "include": ["App.tsx", "src", "../shared"],
+  "exclude": ["node_modules", "../shared/*.test.ts"]
+}

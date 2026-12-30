@@ -1,0 +1,12 @@
+# asli voter data kabhi commit na ho
+*.xlsx
+*.xls
+*.csv
+data/
+.env
+*.gguf
+*.keystore
+!debug.keystore
+node_modules/
+dist/
+*.log

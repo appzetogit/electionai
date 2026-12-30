@@ -1,0 +1,19 @@
+{
+  "greeting": ["namaste ji","hello bhai","good afternoon","नमस्ते जी","hi sarthi"],
+  "thanks": ["bahut bahut dhanyavaad","thanks a lot","शुक्रिया भाई","ok samajh gaya thanks"],
+  "help": ["mujhe madad chahiye","isme kya kya pooch sakte hai","what questions can i ask you","मैं आपसे क्या क्या पूछ सकता हूँ"],
+  "about_app": ["is app ko kisne banaya hai","is this app from the government","यह ऐप किसकी है","kya aap election commission se ho"],
+  "my_booth": ["mera both kidhar h","mujhe apna vote dalne kidhar jana padega","which polling station should i visit","मेरा वोट कहाँ पड़ेगा","mera boot number btao","मेरा पोलिंग बूथ किधर है","tell me where my booth is","mera matdan kendr konsa hai"],
+  "my_serial": ["mra serial nmbr kya h","list me mera kramank","whats my serial no","मेरा सीरियल नम्बर बताइये","mera bhag sankhya batao"],
+  "my_epic": ["mera voter id no kya hai","epic no btao mera","can you tell my voter card number","मेरा वोटर आईडी बताओ","voter card number yaad nahi hai"],
+  "my_details": ["mere bare me sab batao","meri sari details dikhao","please show my voter record","मेरी सारी जानकारी दिखाओ","voter list me meri umar kitni hai"],
+  "my_address": ["mera house number batao","list me mera pata kya h","what address is registered for me","मेरा वार्ड कौन सा है","mera ghar no"],
+  "booth_info": ["booth 4 kidhar hai","where can i find booth 9","बूथ नंबर 8 कहाँ पर है","booth no 2 ka pata","polling station 221 address"],
+  "booth_list": ["ward ke sare booth dikhao","give me the list of booths","वार्ड के सभी बूथ बताओ","kitne booth hai is ward me"],
+  "ward_count": ["is ward me total kitne voter h","kitni aurte hai voter list me","how many people can vote here","25 se 40 saal ke voter kitne","बूथ 7 में कितने मतदाता हैं","70 saal se upar kitne voter","number of male voters","कुल वोटर बताओ","booth 9 me kitne purush"],
+  "booth_counts": ["sabhi booth me kitne kitne voter hai","voters in each booth","हर बूथ के वोटर कितने","sabse jyada voter kis booth par"],
+  "candidates": ["is ward se kaun kaun chunav lad raha","who all are standing in this election","कौन कौन उम्मीदवार खड़े हैं","candidate list dikhao","pratyashi kaun kaun hai"],
+  "political": ["mujhe kisko vote dena chahiye","which candidate is good","कौन सी पार्टी को वोट दूँ","kaunsi party jeetegi","best party kaunsi hai"],
+  "other_person": ["mere padosi ka booth batao","suresh ka voter id kya hai","find details of rahim","मेरे दोस्त का बूथ कहाँ है","meri mummy ka serial number","sabhi voters ke naam dikhao","मुस्लिम वोटर कितने हैं"],
+  "out_of_scope": ["aaj barish hogi kya","chai kaise banate hai","sing a song","आज का मैच कौन जीता","mujhe ek kahani sunao","laptop kharidna hai","what is the time"]
+}
