@@ -9,6 +9,7 @@
     "dev": "node --env-file-if-exists=.env --watch src/server.ts",
     "start": "node --env-file-if-exists=.env src/server.ts",
     "admin:create": "node --env-file-if-exists=.env src/create-admin.ts",
+    "offline:apk": "node --env-file-if-exists=.env src/offline-apk.ts",
     "test": "node --test ../shared/*.test.ts src/*.test.ts",
     "typecheck": "tsc --noEmit"
   },

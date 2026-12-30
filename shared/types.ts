@@ -1,6 +1,6 @@
 export type Lang = 'hi' | 'hing' | 'en'
 
-/** Voter ka apna record. Phone par sirf yahi aata hai, poori list kabhi nahi. */
+/** Voter ka apna record. Server phone ko sirf yahi bhejta hai. APK ke andar poori list hai, par har record alag band (backend/src/vault.ts). */
 export interface Me {
   ward: number
   part: number

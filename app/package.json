@@ -6,7 +6,7 @@
     "android": "react-native run-android",
     "lint": "eslint .",
     "start": "react-native start",
-    "setup": "npm install && node scripts/llama-android.mjs",
+    "setup": "npm install && node scripts/llama-android.mjs && node scripts/vosk-model.mjs",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

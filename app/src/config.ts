@@ -1,6 +1,5 @@
 /**
- * Server ka pata.
- * Abhi: `adb reverse tcp:4000 tcp:4000` se phone ka localhost = aapka PC.
- * VPS par jaane par yahan https://... likh kar app dobara build karein.
+ * Server ka pata (VPS, HTTPS). Badalne par app dobara build karein.
+ * PC ke server par test karna ho to: 'http://localhost:4000/api' aur `adb reverse tcp:4000 tcp:4000`
  */
-export const API = 'http://localhost:4000/api'
+export const API = 'https://187.127.191.184:8440/api'

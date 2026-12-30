@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { after, test } from 'node:test'
+import { sameName } from '../../shared/normalize.ts'
 import { stop } from './test-db.ts'
 
 after(stop)
@@ -37,6 +38,13 @@ test('asli list: login hamesha sahi aadmi deta hai', { skip: !existsSync(xlsx) &
   for (let i = 0; i < withEpic.length; i += 50) await Promise.all(withEpic.slice(i, i + 50).map(check))
   console.log(`EPIC: ${withEpic.length - fail}/${withEpic.length}, ${need} se pita/pati ka naam maanga`)
   assert.ok(fail <= 5)
+
+  // EPIC wala pita/umar se aaye to use kisi milte-julte bina-EPIC wale ka record na mile
+  const near = withEpic.filter(v => noEpic.some(n => Math.abs((n.age ?? -9) - (v.age ?? 99)) <= 1 && sameName(v.name_en, n.name_en, n.name_hi) && sameName(v.rel_en, n.rel_en, n.rel_hi)))
+  let leaked = 0
+  for (const v of near) if (await findVoter({ name: v.name_en, relative: v.rel_en, age: v.age })) leaked++
+  console.log(`bina EPIC raasta: ${near.length} milte-julte, ${leaked} ko galat record`)
+  assert.equal(leaked, 0)
 
   // Do ward me ek hi naam aur wahi 4 ank: andaza nahi, pita/pati ka naam maango
   const [a, b] = [33, 34].map(ward => ({ ...withEpic[0]!, _id: `demo-${ward}`, ward, epic4: 'demo', name_en: 'DEMO VOTER', name_hi: 'डेमो वोटर' }))

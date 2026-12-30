@@ -1,5 +1,6 @@
-import { detectLang, fold } from './normalize.ts'
+import { detectLang, fold, spokenNumbers } from './normalize.ts'
 import { predict } from './nlu.ts'
+import { only, wordSet } from './speech.ts'
 import type { Booth, Count, Faq, Lang, Me, WardPack } from './types.ts'
 
 export const MIN_CONFIDENCE = 0.55
@@ -19,6 +20,7 @@ export const INTENTS: Record<string, string> = {
   booth_list: 'Saare booths ki list',
   ward_count: 'Kitne voters (mahila/purush/umar/booth)',
   booth_counts: 'Booth-wise ginti',
+  report: 'Ginti ki report (PDF)',
   candidates: 'Ummeedwar kaun hain',
   political: 'Kisko vote dein / party ki raay',
   other_person: 'Kisi aur vyakti ki details',
@@ -34,14 +36,20 @@ export interface Reply {
   understood: boolean
   /** Zyada se zyada 6, sabse sambhav pehle. Screen par pehle 3 dikhayein. */
   suggestions: string[]
+  /** Is jawab me kin voters ki ginti thi. Agla sawal "haan, report bana do" ya "aur mahila?" isi se judta hai. */
+  slice?: Slice
+  /** User ne report maangi: app iski PDF ke button dikhaye. */
+  report?: Slice
 }
 
-export interface Slots {
+export interface Slice {
   booth: Booth | null
-  boothAsked: number | null
   sex: 'M' | 'F' | null
   min: number | null
   max: number | null
+}
+export interface Slots extends Slice {
+  boothAsked: number | null
 }
 
 export function slots(text: string, lang: Lang, booths: Booth[]): Slots {
@@ -63,6 +71,8 @@ export function slots(text: string, lang: Lang, booths: Booth[]): Slots {
   else if (above) s.min = Number(above[1]) + 1
   else if (below) s.max = Number(below[1]) - 1
   else if (exact) s.min = s.max = Number(exact[1])
+  else if (/ (bujurg\w*|vridh|vrid|senior|elderly) /.test(t)) s.min = 61
+  else if (/ (yuva\w*|naujavan\w*|young|youth) /.test(t)) [s.min, s.max] = [18, 30]
   if (/ (mahila\w*|orat\w*|aura?t\w*|female\w*|vomen|ladies|ladis|ladki\w*|stri\w*) /.test(t)) s.sex = 'F'
   else if (/ (purus\w*|mard\w*|male|males|admi\w*|gents|ladke) /.test(t) || (lang === 'en' && / men /.test(t))) s.sex = 'M'
   return s
@@ -79,14 +89,14 @@ export function boothsByName(text: string, booths: Booth[]): Booth[] {
 /** Server par bhejne se pehle lambe number aur voter ID chhupao. */
 export const maskPii = (t: string) => t.replace(/[a-z]{2,4}[\s/]*\d(?:[\s/]*\d){4,}/gi, '####').replace(/[\d\u0966-\u096f]{4,}/g, '####').slice(0, 300)
 
-export function count(counts: Count[], s: Pick<Slots, 'booth' | 'sex' | 'min' | 'max'>): number {
+export function count(counts: Count[], s: Slice): number {
   let n = 0
   for (const [booth, age, sex, c] of counts)
     if ((!s.booth || s.booth.no === booth) && (!s.sex || s.sex === sex) && (s.min == null || age >= s.min) && (s.max == null || (age > 0 && age <= s.max))) n += c
   return n
 }
 
-const num = (n: number) => String(n).replace(/(\d)(?=(\d\d)+\d$)/g, '$1,') // 11603 -> 11,603
+export const num = (n: number) => String(n).replace(/(\d)(?=(\d\d)+\d$)/g, '$1,') // 11603 -> 11,603
 
 export const boothName = (b: Booth, lang: Lang) => (lang === 'hi' ? b.nameHi : b.nameEn || b.nameHi)
 
@@ -108,6 +118,7 @@ const ASK: Record<string, readonly [string, string, string]> = {
   ward_count: ['वार्ड में कितने वोटर हैं?', 'Ward me kitne voter hain?', 'How many voters are in the ward?'],
   booth_counts: ['हर बूथ पर कितने वोटर हैं?', 'Har booth par kitne voter hain?', 'How many voters in each booth?'],
   candidates: ['उम्मीदवार कौन कौन हैं?', 'Candidates kaun kaun hain?', 'Who are the candidates?'],
+  report: ['इसकी रिपोर्ट बना दो', 'Iski report bana do', 'Make a report of this'],
 }
 export function askText(label: string, lang: Lang, faqs: Faq[]): string | undefined {
   const f = faqs.find(x => `faq:${x.id}` === label)
@@ -120,16 +131,45 @@ export function guesses(top: string[], lang: Lang, faqs: Faq[]): string[] {
 
 const POLITICS = / (bjp|kangres|congres|modi|rahul gandhi|kejrival|ap party|bajpa|bhajpa|bsp|rlp) /
 
+// "Kahan report karein" shikayat hai, "report bana do" PDF
+const REPORT = / (?:re?port|ripo?r?t|repot|pidief|pdf)\w* (?!(?:kahan |kaise )?(?:kar|darj|likh))/
+const NOT_OURS = / (sikayat|complaint|pulis|police|paise|paisa|sarab|dhamki|mausam|mausm|veather|cricket|kriket|match|maich|score|skor|doctor|daktar|khun|blood|result|rijalt|exit|egjit) /
+const TOTAL = / (kul|total|kitan\w*|kitn\w*|sankhya|ginti|how many) /
+const VOTERS = / (votar|voter|matadata|matdata)\w* /
+const MINE = / (mera|meri|mere|my|card|kard|id|epic) /
+const MOST = / (?:saba?se (?:jyada|jada|adhik|bad[aei])|most|highest|biggest|largest) /
+const LEAST = / (?:saba?se (?:kam|chot[aei])|least|fewest|lowest|smallest) /
+const CASTE = wordSet('जाति जातियां जातिवार जातिगत धर्म jaati jati jatiwar caste dharm dharam religion')
+const GROUPS = wordSet('हिंदू हिन्दू मुस्लिम मुसलमान सिख जैन ईसाई ब्राह्मण राजपूत जाट गुर्जर गूजर मीणा दलित ओबीसी एससी एसटी hindu muslim musalman sikh jain isai christian brahman brahmin rajput jat gurjar gujjar meena dalit obc sc st')
+/** Voter list me jaati-dharm hota hi nahi, aur is hisaab se ginti deni bhi nahi. "Ramesh Jain ka booth" naam hai, isliye samooh ke saath ginti ki baat bhi ho. */
+const aboutCaste = (t: string) => t.split(' ').some(w => CASTE.has(w)) || (t.split(' ').some(w => GROUPS.has(w)) && (TOTAL.test(t) || VOTERS.test(t) || REPORT.test(t)))
+
+const YES = wordSet('हाँ हां हा ना जी ठीक है ओके बना दो दीजिए दीजिये दे बनाओ बनाइए बनाइये बनवा कर करो कर दो ज़रूर जरूर बिल्कुल बिलकुल इसकी इनकी उसकी एक रिपोर्ट पीडीएफ चाहिए मुझे भी haan han ha ji theek thik ok okay yes yeah sure please zaroor bilkul bana do dijiye de banao banaiye iski inki ek report pdf chahiye mujhe make it create go ahead')
+const YES_MUST = / (ha|han|ji|thik|ok|oke|okay|yes|yeah|sure|jarur|bilkul|bana|banao|banaie|banava|make|create|go|report|riport|pdf|pidief) /
+const NO = wordSet('नहीं नही ना मत रहने दो दीजिए बनाओ बनाना चाहिए अभी जी रिपोर्ट nahi nahin nai na mat rehne rahne do banao chahiye abhi ji report no not now thanks thank you cancel')
+const NO_MUST = / (nahin|nahi|nai|na|mat|rahane|rehne|rahne|no|not|cancel) /
+
 export function faqText(f: Faq, lang: Lang) {
   return (lang === 'hi' ? f.hi : lang === 'en' ? f.en || f.hi : f.hing || f.hi).trim()
 }
 
-export function answer(text: string, pack: WardPack, me: Me, prev?: { intent: string } | null, ui?: Lang): Reply {
-  const lang = detectLang(text, ui)
+/** force: jawab isi bhasha me ho. Mic Hinglish bolne par bhi Devanagari likhta hai, isliye boli hui baat se bhasha tay nahi hoti. */
+export function answer(text: string, pack: WardPack, me: Me, prev?: Pick<Reply, 'intent' | 'slice' | 'report'> | null, ui?: Lang, force?: Lang): Reply {
+  const said = detectLang(text, ui)
+  const lang = force ?? said
+  text = spokenNumbers(text)
+  const t = ` ${fold(text)} `
   const p = predict(pack.model, text)
-  const s = slots(text, lang, pack.booths)
+  const s = slots(text, said, pack.booths)
   let intent = p.label
   let confidence = p.confidence
+
+  // Ginti ke saath humne poocha tha "report bana doon?"
+  if (prev?.slice) {
+    if (NO_MUST.test(t) && only(text, NO))
+      return { lang, intent: 'no_report', confidence: 1, understood: true, suggestions: [], text: { hi: 'ठीक है। और क्या जानना चाहते हैं?', hing: 'Theek hai. Aur kya jaanna chahte hain?', en: 'Okay. What else would you like to know?' }[lang] }
+    if (YES_MUST.test(t) && only(text, YES)) return makeReport(prev.slice, lang, pack, 1)
+  }
 
   // "aur mahila?" ya "booth 5 ka?" jaise adhoore sawal pichle sawal se jude hote hain
   const short = fold(text).split(' ').length <= 4
@@ -138,10 +178,33 @@ export function answer(text: string, pack: WardPack, me: Me, prev?: { intent: st
     intent = prev.intent
     confidence = 1
   }
-  if (POLITICS.test(` ${fold(text)} `) && intent !== 'candidates') {
-    intent = 'political'
-    confidence = 1
+  const rule = (i: string) => ([intent, confidence] = [i, 1])
+  if (TOTAL.test(t) && VOTERS.test(t) && !MINE.test(t) && confidence < 0.8) rule('ward_count')
+  if ((MOST.test(t) || LEAST.test(t)) && / (votar|voter|matadata|matdata|buth|log|mahila|purus)\w* /.test(t) && !/ (umar|umra|ayu|age|old\w*) /.test(t)) rule('booth_counts')
+  // "mausam ki report" jaisa saaf bahar ka sawal report nahi hai
+  if (REPORT.test(t) && !NOT_OURS.test(t) && !(p.label === 'out_of_scope' && p.confidence > 0.8)) rule('report')
+  if (aboutCaste(t)) rule('other_person')
+  if (POLITICS.test(t) && intent !== 'candidates') rule('political')
+
+  // "aur mahila?" = pichhli ginti wale booth aur umar ki mahila
+  const whole = / (kul|total|pure|puri|vard|ward|all|full) /.test(t)
+  const before = prev?.slice ?? prev?.report
+  if (before && (/^ (aur|or|and) /.test(t) || / (inamen|unamen|isamen|usamen|inme|unme|isme|usme|inmen|unmen|ismen|usmen) /.test(t)) && !whole) {
+    if (s.boothAsked == null) s.booth = before.booth
+    s.sex ??= before.sex
+    if (s.min == null && s.max == null) [s.min, s.max] = [before.min, before.max]
   }
+
+  // Mic se number chhoot jaye to poore ward ki ginti dena galat jawab hoga. Poocho.
+  if (['ward_count', 'booth_info', 'report'].includes(intent) && confidence >= MIN_CONFIDENCE) {
+    const which = s.boothAsked == null && / buth (nanbar|nambar|number) /.test(t) ? { hi: 'किस बूथ का? नंबर फिर से बताइए, जैसे बूथ नंबर तीन।', hing: 'Kis booth ka? Number phir se bataiye, jaise booth number teen.', en: 'Which booth? Please say the number again, for example booth number three.' }
+      : s.min == null && s.max == null && /(?<! is| us| pichle| pichale| agle| agale) (sal|vars) /.test(t) ? { hi: 'किस उम्र के? फिर से बताइए, जैसे अठारह से पच्चीस साल।', hing: 'Kis umar ke? Phir se bataiye, jaise atharah se pachees saal.', en: 'What age? Please say it again, for example 18 to 25 years.' } : null
+    if (which) return { lang, intent: 'which', confidence, understood: true, suggestions: [], text: which[lang] }
+  }
+
+  const slice: Slice = { booth: s.booth, sex: s.sex, min: s.min, max: s.max }
+  const bare = s.boothAsked == null && !s.sex && s.min == null && s.max == null
+  if (intent === 'report' && (s.boothAsked == null || s.booth)) return makeReport(bare && !whole && before ? before : slice, lang, pack, confidence)
 
   const faq = intent.startsWith('faq:') ? pack.faqs.find(f => `faq:${f.id}` === intent) : undefined
   const known = faq || INTENTS[intent]
@@ -149,17 +212,51 @@ export function answer(text: string, pack: WardPack, me: Me, prev?: { intent: st
     return {
       lang, intent: 'unknown', confidence, understood: false, suggestions: guesses(p.top, lang, pack.faqs),
       text: {
-        hi: 'मैं ठीक से समझ नहीं पाया। क्या आप इनमें से कुछ पूछना चाहते थे?',
-        hing: 'Main theek se samajh nahi paya. Kya aap inme se kuch poochna chahte the?',
+        hi: 'मैं ठीक से समझ नहीं पाई। क्या आप इनमें से कुछ पूछना चाहते थे?',
+        hing: 'Main theek se samajh nahi payi. Kya aap inme se kuch poochna chahte the?',
         en: "I didn't quite understand that. Did you mean one of these?",
       }[lang],
     }
   }
-  return {
+  const reply: Reply = {
     lang, intent, confidence, understood: true,
     text: faq ? faqText(faq, lang) : say(intent, lang, pack, me, s, text),
     suggestions: ['greeting', 'help', 'out_of_scope', 'other_person'].includes(intent) ? SUGGEST[lang] : [],
   }
+  const counted = intent === 'ward_count' ? s.boothAsked == null || s.booth : intent === 'booth_info' ? s.booth : intent === 'booth_counts'
+  if (!counted || !count(pack.counts, slice)) return reply
+  return {
+    ...reply, slice, suggestions: [askText('report', lang, [])!],
+    text: `${reply.text}\n${{ hi: 'क्या मैं इसकी रिपोर्ट बना दूँ?', hing: 'Kya main iski report bana doon?', en: 'Shall I make a report of this?' }[lang]}`,
+  }
+}
+
+function makeReport(slice: Slice, lang: Lang, pack: WardPack, confidence: number): Reply {
+  const n = count(pack.counts, slice)
+  if (!n) return { lang, intent: 'report', confidence, understood: true, suggestions: [], text: { hi: 'इस जानकारी का कोई वोटर नहीं है, इसलिए रिपोर्ट नहीं बनी।', hing: 'Is jaankari ka koi voter nahi hai, isliye report nahi bani.', en: 'No voters match this, so there is no report.' }[lang] }
+  const what = sliceName(slice, lang, pack.ward)
+  return {
+    lang, intent: 'report', confidence, understood: true, suggestions: [], report: slice,
+    text: {
+      hi: `रिपोर्ट तैयार है: ${what}, कुल ${num(n)}।\nनीचे के बटन से खोलिए या भेजिए।`,
+      hing: `Report taiyaar hai: ${what}, kul ${num(n)}.\nNeeche ke button se kholiye ya bhejiye.`,
+      en: `Your report is ready: ${what}, ${num(n)} in total.\nUse the buttons below to open or send it.`,
+    }[lang],
+  }
+}
+
+/** "Booth 3, mahila voter, 18 se 25 saal" */
+export function sliceName(s: Slice, lang: Lang, ward: number): string {
+  const L = (hi: string, hing: string, en: string) => ({ hi, hing, en })[lang]
+  const age = s.min == null && s.max == null ? '' : s.min === s.max ? L(`${s.min} साल`, `${s.min} saal`, `aged ${s.min}`)
+    : s.max == null ? L(`${s.min} साल या ऊपर`, `${s.min} saal ya upar`, `aged ${s.min} or above`)
+    : s.min == null ? L(`${s.max} साल तक`, `${s.max} saal tak`, `aged up to ${s.max}`)
+    : L(`${s.min} से ${s.max} साल`, `${s.min} se ${s.max} saal`, `aged ${s.min} to ${s.max}`)
+  return [
+    s.booth ? L(`बूथ ${s.booth.no}`, `Booth ${s.booth.no}`, `Booth ${s.booth.no}`) : L(`वार्ड ${ward}`, `Ward ${ward}`, `Ward ${ward}`),
+    s.sex === 'F' ? L('महिला वोटर', 'mahila voter', 'women voters') : s.sex === 'M' ? L('पुरुष वोटर', 'purush voter', 'men voters') : L('सभी वोटर', 'sabhi voter', 'all voters'),
+    age,
+  ].filter(Boolean).join(', ')
 }
 
 function say(intent: string, lang: Lang, pack: WardPack, me: Me, s: Slots, text = ''): string {
@@ -179,8 +276,8 @@ function say(intent: string, lang: Lang, pack: WardPack, me: Me, s: Slots, text 
     case 'thanks':
       return L('आपका स्वागत है! मतदान ज़रूर करें।', 'Aapka swagat hai! Vote zaroor dein.', "You're welcome! Please do vote.")
     case 'help':
-      return L('मैं बता सकता हूँ:\n• आपका बूथ, सीरियल नंबर और वोटर विवरण\n• वार्ड के आँकड़े\n• मतदान की जानकारी\n• उम्मीदवारों की सूची',
-        'Main bata sakta hoon:\n• Aapka booth, serial number aur voter details\n• Ward ke aankde\n• Voting ki jaankari\n• Candidates ki list',
+      return L('मैं बता सकती हूँ:\n• आपका बूथ, सीरियल नंबर और वोटर विवरण\n• वार्ड के आँकड़े\n• मतदान की जानकारी\n• उम्मीदवारों की सूची',
+        'Main bata sakti hoon:\n• Aapka booth, serial number aur voter details\n• Ward ke aankde\n• Voting ki jaankari\n• Candidates ki list',
         'I can tell you:\n• Your booth, serial number and voter details\n• Ward statistics\n• Voting information\n• The list of candidates')
     case 'about_app':
       return L('इलेक्शन सारथी एक निष्पक्ष मतदाता सहायता ऐप है। यह चुनाव आयोग की आधिकारिक ऐप नहीं है और किसी पार्टी से जुड़ी नहीं है। अंतिम जानकारी चुनाव आयोग से मिलाएँ।',
@@ -227,8 +324,19 @@ function say(intent: string, lang: Lang, pack: WardPack, me: Me, s: Slots, text 
     case 'booth_list':
       return L(`वार्ड ${pack.ward} के ${pack.booths.length} बूथ:`, `Ward ${pack.ward} ke ${pack.booths.length} booth:`, `The ${pack.booths.length} booths in ward ${pack.ward}:`) +
         '\n' + pack.booths.map(b => `${b.no}. (${b.station}) ${boothName(b, lang)}`).join('\n')
-    case 'booth_counts':
+    case 'booth_counts': {
+      const t = ` ${fold(text)} `
+      const way = MOST.test(t) ? 1 : LEAST.test(t) ? -1 : 0
+      if (way && pack.booths.length) {
+        const by = pack.booths.map(b => ({ b, n: count(pack.counts, { ...s, booth: b }) })).sort((x, y) => way * (y.n - x.n))
+        const { b, n } = by[0]!
+        const who = s.sex === 'F' ? L('महिला वोटर', 'mahila voter', 'women voters') : s.sex === 'M' ? L('पुरुष वोटर', 'purush voter', 'men voters') : L('वोटर', 'voter', 'voters')
+        return L(`सबसे ${way > 0 ? 'ज़्यादा' : 'कम'} ${who} बूथ ${b.no} में हैं: ${num(n)}`, `Sabse ${way > 0 ? 'zyada' : 'kam'} ${who} booth ${b.no} me hain: ${num(n)}`, `Booth ${b.no} has the ${way > 0 ? 'most' : 'fewest'} ${who}: ${num(n)}`) + `\n${boothName(b, lang)}`
+      }
       return L('बूथ के हिसाब से वोटर:', 'Booth ke hisaab se voter:', 'Voters by booth:') + '\n' + pack.booths.map(b => `${L('बूथ', 'Booth', 'Booth')} ${b.no}: ${num(b.total)}`).join('\n')
+    }
+    case 'report': // yahan tabhi aate hain jab poocha hua booth hai hi nahi
+      return say('booth_info', lang, pack, me, s)
     case 'ward_count': {
       if (s.boothAsked != null && !s.booth) return say('booth_info', lang, pack, me, s)
       const n = num(count(pack.counts, s))
@@ -250,15 +358,18 @@ function say(intent: string, lang: Lang, pack: WardPack, me: Me, s: Slots, text 
       return L(`वार्ड ${pack.ward} के उम्मीदवार:`, `Ward ${pack.ward} ke candidates:`, `Candidates in ward ${pack.ward}:`) + '\n' +
         pack.candidates.map(c => `• ${c.name} (${c.party || L('निर्दलीय', 'Nirdaliya', 'Independent')})${c.symbol ? `, ${L('चिह्न', 'chinh', 'symbol')}: ${c.symbol}` : ''}${c.about ? `\n  ${c.about}` : ''}`).join('\n')
     case 'political':
-      return L('मैं निष्पक्ष हूँ, इसलिए किसी पार्टी या उम्मीदवार के बारे में राय नहीं देता। वोट आपका अपना और गोपनीय फ़ैसला है। चाहें तो उम्मीदवारों की सूची पूछ सकते हैं।',
-        'Main neutral hoon, isliye kisi party ya candidate par raay nahi deta. Vote aapka apna aur gupt faisla hai. Chahein to candidates ki list pooch sakte hain.',
+      return L('मैं निष्पक्ष हूँ, इसलिए किसी पार्टी या उम्मीदवार के बारे में राय नहीं देती। वोट आपका अपना और गोपनीय फ़ैसला है। चाहें तो उम्मीदवारों की सूची पूछ सकते हैं।',
+        'Main neutral hoon, isliye kisi party ya candidate par raay nahi deti. Vote aapka apna aur gupt faisla hai. Chahein to candidates ki list pooch sakte hain.',
         'I am neutral, so I do not give opinions on any party or candidate. Your vote is your own secret choice. You can ask me for the list of candidates.')
     case 'other_person':
-      return L('निजता के कारण मैं किसी और का विवरण नहीं बता सकता। परिवार के सदस्य को उनके नाम और वोटर आईडी से "सदस्य जोड़ें" में जोड़ सकते हैं।',
-        'Privacy ke kaaran main kisi aur ki details nahi bata sakta. Parivaar ke sadasya ko unke naam aur voter ID se "Sadasya jodein" me jod sakte hain.',
-        'For privacy I cannot share another person\'s details. You can add a family member with their name and voter ID under "Add member".')
+      if (aboutCaste(` ${fold(text)} `)) return L('वोटर सूची में जाति या धर्म की जानकारी नहीं होती। मैं बूथ, उम्र और महिला-पुरुष के हिसाब से बता सकती हूँ।',
+        'Voter list me jaati ya dharm ki jaankari nahi hoti. Main booth, umar aur mahila-purush ke hisaab se bata sakti hoon.',
+        'The voter list has no caste or religion. I can tell you numbers by booth, age and gender.')
+      return L('निजता के कारण मैं किसी और का विवरण नहीं बता सकती।',
+        'Privacy ke kaaran main kisi aur ki details nahi bata sakti.',
+        'For privacy I cannot share another person\'s details.')
     default:
-      return L('मैं सिर्फ़ चुनाव और मतदान से जुड़े सवालों में मदद कर सकता हूँ।', 'Main sirf election aur voting se jude sawalon me madad kar sakta hoon.', 'I can only help with election and voting questions.')
+      return L('मैं सिर्फ़ चुनाव और मतदान से जुड़े सवालों में मदद कर सकती हूँ।', 'Main sirf election aur voting se jude sawalon me madad kar sakti hoon.', 'I can only help with election and voting questions.')
   }
 }
 

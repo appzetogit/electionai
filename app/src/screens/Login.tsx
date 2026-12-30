@@ -10,7 +10,7 @@ import { Button, C, Choice, Field, Notice } from '../ui.tsx'
 export const LANGS: [Lang, string][] = [['hi', 'हिन्दी'], ['hing', 'Hinglish'], ['en', 'English']]
 const digits = (v: string) => v.replace(/[०-९]/g, d => String(d.charCodeAt(0) - 0x966)).replace(/\D/g, '')
 
-/** Pehla login, aur "Sadasya jodein" dono yahi screen hai. */
+/** Pehla login, aur nayi list me record na milne par "Dobara login" (adding), dono yahi screen hai. */
 export function Login({ onDone, adding }: { onDone?: () => void; adding?: boolean }) {
   const { lang } = useStore()
   const t = (k: Key) => tr(k, lang)

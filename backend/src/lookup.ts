@@ -1,4 +1,4 @@
-import { fold, sameName } from '../../shared/normalize.ts'
+import { pickVoter } from '../../shared/pick.ts'
 import type { Me } from '../../shared/types.ts'
 import { col, type Doc } from './db.ts'
 
@@ -36,15 +36,11 @@ export async function findVoter(q: LookupInput): Promise<{ key: string; me: Me }
   let rows: Doc[] = []
   if (q.epic4) rows = await col('voters').find({ epic4: q.epic4 }).toArray()
   // Yeh raasta sirf unke liye hai jinka EPIC list me hai hi nahi. App ki login screen se abhi hata hua hai.
-  else if (q.relative && q.age != null) rows = await col('voters').find({ epic4: null, age: { $gte: q.age - 1, $lte: q.age + 1 } }).toArray()
-  rows = rows.filter(r => sameName(q.name, r.name_en, r.name_hi))
-  if (q.relative) rows = rows.filter(r => sameName(q.relative!, r.rel_en, r.rel_hi))
-  // Kai mile to jo jaankari hu-ba-hu mile usse chhaanto. Phir bhi ek na bache to andaza nahi lagana.
-  for (const same of [
-    (r: Doc) => [r.name_en, r.name_hi].some(n => fold(n) === fold(q.name)),
-    (r: Doc) => q.age == null || r.age === q.age,
-  ])
-    if (rows.length > 1 && rows.some(same)) rows = rows.filter(same)
-  if (rows.length > 1) return q.relative ? null : 'need_relative'
-  return rows[0] ? { key: rows[0]._id, me: toMe(rows[0]) } : null
+  // EPIC wale bhi dhoondhte hain, warna unki jagah milte-julte naam wala koi aur mil jata hai. Neeche unhe mana karte hain.
+  else if (q.relative && q.age != null) rows = await col('voters').find({ age: { $gte: q.age - 1, $lte: q.age + 1 } }).toArray()
+  const all = rows.map(r => ({ key: r._id as string, epic4: r.epic4, me: toMe(r) }))
+  const me = pickVoter(all.map(r => r.me), q)
+  if (!me || me === 'need_relative') return me
+  const hit = all.find(r => r.me === me)!
+  return !q.epic4 && hit.epic4 ? null : { key: hit.key, me }
 }

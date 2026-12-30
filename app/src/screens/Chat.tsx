@@ -4,12 +4,14 @@ import { useHeaderHeight } from '@react-navigation/elements'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { answer, type Reply } from '../../../shared/answer.ts'
 import type { Lang } from '../../../shared/types.ts'
+import { ask } from '../ask.ts'
 import * as llm from '../llm.ts'
-import { current, enqueue, useStore } from '../store.ts'
+import { ReportButtons } from '../report.tsx'
+import { current, useStore } from '../store.ts'
 import { type Key, tr } from '../strings.ts'
 import { C } from '../ui.tsx'
 
-interface Msg { id: number; mine: boolean; text: string; q?: string; reply?: Reply; ai?: string; disliked?: boolean; thinking?: boolean }
+interface Msg { id: number; mine: boolean; text: string; reply?: Reply; ai?: string; thinking?: boolean }
 
 export function Chat() {
   const st = useStore()
@@ -18,7 +20,7 @@ export function Chat() {
   const header = useHeaderHeight()
   const cur = current(st)
   const next = useRef(1)
-  const prev = useRef<{ intent: string } | null>(null)
+  const prev = useRef<Reply | null>(null)
   const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)
   const [keys, setKeys] = useState(false)
@@ -41,30 +43,16 @@ export function Chat() {
     const q = raw.trim()
     if (!q || busy) return
     setText('')
-    const reply = answer(q, pack, me, prev.current, st.lang)
-    prev.current = reply
     const id = next.current
     next.current += 2
     const mine: Msg = { id, mine: true, text: q }
-    const show = (m: Partial<Msg>) => setMsgs(l => [{ id: id + 1, mine: false, text: reply.text, q, reply, ...m }, ...l.filter(x => x.id !== id + 1)])
+    const show = (m: Omit<Msg, 'id' | 'mine'>) => setMsgs(l => [{ id: id + 1, mine: false, ...m }, ...l.filter(x => x.id !== id + 1)])
     setMsgs(l => [mine, ...l])
-    if (reply.understood) return show({})
-    if (pack.llm && (await llm.isInstalled(pack.llm))) {
-      setBusy(true)
-      show({ text: t('thinking', reply.lang), thinking: true, reply: undefined })
-      const ai = await llm.pick(pack.llm, q, reply.suggestions).catch(() => null)
-      setBusy(false)
-      if (ai) {
-        const r = answer(ai, pack, me, null, reply.lang)
-        prev.current = r
-        show({ text: r.text, ai, reply: { ...r, suggestions: reply.suggestions.filter(x => x !== ai) } })
-      } else show({})
-    } else show({})
-    enqueue({ text: q, lang: reply.lang, intent: 'unknown', confidence: reply.confidence, disliked: false })
-  }
-  const dislike = (m: Msg) => {
-    setMsgs(l => l.map(x => (x.id === m.id ? { ...x, disliked: true } : x)))
-    if (m.q && m.reply) enqueue({ text: m.q, lang: m.reply.lang, intent: m.reply.intent, confidence: m.reply.confidence, disliked: true })
+    setBusy(true)
+    const { reply, ai } = await ask(q, { pack, me }, prev.current, st.lang, { thinking: r => show({ text: t('thinking', r.lang), thinking: true }) })
+    setBusy(false)
+    prev.current = reply
+    show({ text: reply.text, reply, ai })
   }
 
   return (
@@ -76,14 +64,12 @@ export function Chat() {
               {m.thinking && <ActivityIndicator color={C.ink} />}
               {m.ai && <Text style={s.note}>{t('aiNote', m.reply?.lang)} “{m.ai}”</Text>}
               <Text selectable style={{ fontSize: 17, lineHeight: 26, color: m.mine ? C.white : C.text }}>{m.text}</Text>
+              {m.reply?.report && <ReportButtons slice={m.reply.report} pack={pack} lang={m.reply.lang} />}
             </View>
             {index === 0 && !!m.reply?.suggestions.length && (
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
                 {m.reply.suggestions.slice(0, 3).map(q => <Pressable key={q} accessibilityRole="button" onPress={() => send(q)} style={s.chip}><Text style={{ color: C.ink, fontSize: 15, fontWeight: '600' }}>{q}</Text></Pressable>)}
               </View>
-            )}
-            {!m.mine && m.q && m.reply?.understood && (
-              <Pressable accessibilityRole="button" hitSlop={8} disabled={m.disliked} onPress={() => dislike(m)}><Text style={s.note}>{m.disliked ? t('noted') : t('wrong')}</Text></Pressable>
             )}
           </View>
         )} />

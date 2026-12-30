@@ -53,11 +53,75 @@ export function fold(s: string): string {
     .trim()
 }
 
+// 0 se 100. Bina internet wala engine ank kabhi nahi likhta, "3" ko hamesha "तीन" deta hai.
+const NUMBER_WORDS = `शून्य|एक|दो|तीन|चार|पाँच पांच|छह छः छे छ|सात|आठ|नौ|दस|ग्यारह|बारह|तेरह|चौदह|पंद्रह पन्द्रह|सोलह|सत्रह सतरह|अठारह अट्ठारह athara|उन्नीस|बीस
+इक्कीस|बाईस|तेईस|चौबीस|पच्चीस pachis|छब्बीस|सत्ताईस|अट्ठाईस अठाईस|उनतीस उन्तीस|तीस|इकतीस इकत्तीस|बत्तीस|तैंतीस तेतीस|चौंतीस चौतीस|पैंतीस|छत्तीस|सैंतीस|अड़तीस|उनतालीस उन्तालीस|चालीस
+इकतालीस|बयालीस|तैंतालीस तिरतालीस|चौवालीस चवालीस|पैंतालीस|छियालीस|सैंतालीस|अड़तालीस|उनचास|पचास|इक्यावन|बावन|तिरपन तिरेपन|चौवन चव्वन|पचपन|छप्पन|सत्तावन|अट्ठावन अठावन|उनसठ|साठ
+इकसठ|बासठ|तिरसठ तिरेसठ|चौंसठ चौसठ|पैंसठ|छियासठ|सड़सठ सरसठ|अड़सठ|उनहत्तर|सत्तर|इकहत्तर|बहत्तर|तिहत्तर|चौहत्तर|पचहत्तर|छिहत्तर|सतहत्तर|अठहत्तर|उन्यासी उनासी|अस्सी
+इक्यासी|बयासी|तिरासी|चौरासी|पचासी|छियासी|सत्तासी सतासी|अट्ठासी अठासी|नवासी|नब्बे|इक्यानवे इक्यानबे|बानवे बानबे|तिरानवे तिरानबे|चौरानवे चौरानबे|पचानवे पंचानवे|छियानवे छियानबे|सत्तानवे|अट्ठानवे अठानवे|निन्यानवे निन्यानबे|सौ`
+  .split(/[|\n]/).map(ws => ws.split(' '))
+const NUMBERS = new Map(NUMBER_WORDS.flatMap((ws, n) => ws.map((w): [string, number] => [fold(w), n])))
+/** 1 se 100, Devanagari me, har spelling */
+export const numberWords = NUMBER_WORDS.slice(1).flat().filter(w => /[\u0900-\u097f]/.test(w))
+const EN_NUMBERS = 'one two three four five six seven eight nine ten'.split(' ').map(fold)
+EN_NUMBERS.forEach((w, i) => NUMBERS.set(w, i + 1))
+/** Inke doosre matlab bhi hain: "bana do", "ek report", "mere saath", "Gopal Das". Sirf booth ya umar ke paas hon to ginti. */
+const VAGUE = new Set([...['एक', 'दो', 'दस', 'साठ'].map(fold), ...EN_NUMBERS])
+const BEFORE = /^(buth|budh|but|bhut|both|kendra?|bhag|part|station|number|nambar|nanbar|no|sankhya|\d+)$/
+const AFTER = /^(sal|vars|years?|se|sau|to|number|nambar|nanbar)$/
+
+/** "बूथ नंबर तीन" -> "बूथ नंबर 3", "दो सौ सोलह" -> "216". Baaki shabd jaise ke taise. */
+export function spokenNumbers(s: string): string {
+  const words = s.split(/\s+/)
+  const f = words.map(fold)
+  const mine = f.some(w => /^(mera|meri|mere|my|apna|apni)$/.test(w))
+  const at = (i: number) => {
+    const n = NUMBERS.get(f[i] ?? '')
+    if (n == null || !VAGUE.has(f[i]!) || /ठ|दस/.test(words[i]!)) return n
+    if (n === 2 && mine && i === words.length - 1) return // "mera booth number do" = de do
+    return BEFORE.test(f[i - 1] ?? '') || NUMBERS.has(f[i - 1] ?? '') || AFTER.test(f[i + 1] ?? '') ? n : undefined
+  }
+  const out: string[] = []
+  for (let i = 0; i < words.length; i++) {
+    let n = at(i)
+    if (n == null) {
+      out.push(words[i]!)
+      continue
+    }
+    if (n < 10 && f[i + 1] === 'sau') (n *= 100), i++
+    if (n >= 100 && n % 100 === 0) {
+      const rest = NUMBERS.get(f[i + 1] ?? '')
+      if (rest && rest < 100) (n += rest), i++
+    }
+    out.push(String(n))
+  }
+  return out.join(' ')
+}
+
+/** Mic aksar "बूथ" ko "बुध/बूट/भूत" aur "वोटर" ko "बॉर्डर" sunta hai. Sirf boli hui baat par, likhe hue sawal par nahi. */
+export function heard(s: string): string {
+  const words = s.trim().split(/\s+/)
+  const f = words.map(fold)
+  return words.map((w, i) => {
+    const next = f[i + 1] ?? ''
+    if (/^(budh|but|bhut|buth|budha|bord|bort)$/.test(f[i]!)) return 'बूथ'
+    if (/^(mul|mud|bur|bhul|buk|bus|bul)$/.test(f[i]!) && (NUMBERS.has(next) || /^(\d+|nanbar|nambar|number)$/.test(next))) return 'बूथ'
+    if (/^(bordar|border|vordar|botar|vatar|vetar|vodar)$/.test(f[i]!)) return 'वोटर'
+    if (f[i] === 'sat' && /^(sal|vars)$/.test(next)) return 'साठ' // 7 saal ka voter hota hi nahi
+    if (f[i] === 'sath' && /^(buth|budh|nanbar)$/.test(f[i - 1] ?? '')) return 'सात' // ek ward me 60 booth nahi hote
+    if (w === 'नोटः') return 'नोटा'
+    return w
+  }).join(' ')
+}
+
 /** Naam ka dhaancha: h aur beech ke vowels hata kar. MOHAMMAD = MUHAMMED = mmd. */
 const skeleton = (w: string) => w[0] + w.slice(1).replace(/[aeiouyh]/g, '')
 
 const nameWords = (s: string) =>
   fold(s.replace(/[°.]/g, ' ')).split(' ').filter(Boolean).map(w => (['mo', 'md', 'mohd', 'mohmd', 'mhd'].includes(w) ? 'mohamad' : w))
+
+/** Offline login ki chaabi ka naam wala hissa. sameName tabhi haan kehta hai jab inme se kam se kam ek mile. */
+export const nameKeys = (s: string) => [...new Set(nameWords(s).filter(w => w.length >= 2).map(skeleton))]
 
 /**
  * User ka likha naam list ke naam se milta hai? Pehla naam milna zaroori, baaki me ek shabd ka farq chalega.

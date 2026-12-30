@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { AppState, StatusBar, Text, View } from 'react-native'
 import { SafeAreaProvider } from 'react-native-safe-area-context'
 import { sync } from './src/net.ts'
+import { Call } from './src/screens/Call.tsx'
 import { Chat } from './src/screens/Chat.tsx'
 import { Home } from './src/screens/Home.tsx'
 import { Login } from './src/screens/Login.tsx'
@@ -11,7 +12,7 @@ import { getState, openStore, useStore } from './src/store.ts'
 import { tr } from './src/strings.ts'
 import { C } from './src/ui.tsx'
 
-type Screens = { Home: undefined; Chat: undefined; AddMember: undefined }
+type Screens = { Home: undefined; Call: undefined; Chat: undefined; Relogin: undefined }
 const Stack = createNativeStackNavigator<Screens>()
 const HOUR = 3600_000
 
@@ -41,8 +42,9 @@ function Main() {
     <NavigationContainer>
       <Stack.Navigator screenOptions={{ headerTintColor: C.ink, headerTitleStyle: { color: C.text }, headerShadowVisible: false, headerStyle: { backgroundColor: C.bg } }}>
         <Stack.Screen name="Home" options={{ headerShown: false }}>{({ navigation }) => <Home go={to => navigation.navigate(to)} />}</Stack.Screen>
+        <Stack.Screen name="Call" options={{ headerShown: false }}>{({ navigation }) => <Call leave={to => (to === 'Chat' ? navigation.replace('Chat') : navigation.popTo('Home'))} />}</Stack.Screen>
         <Stack.Screen name="Chat" component={Chat} options={{ title: tr('appName', lang) }} />
-        <Stack.Screen name="AddMember" options={{ title: tr('addMember', lang) }}>{({ navigation }) => <Login adding onDone={() => navigation.goBack()} />}</Stack.Screen>
+        <Stack.Screen name="Relogin" options={{ title: tr('relogin', lang) }}>{({ navigation }) => <Login adding onDone={() => navigation.goBack()} />}</Stack.Screen>
       </Stack.Navigator>
     </NavigationContainer>
   )

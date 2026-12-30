@@ -51,7 +51,7 @@ test('Excel -> voters -> model -> login -> sync', { skip: !existsSync(xlsx) && '
   assert.equal(await col('models').countDocuments({ status: 'active' }), 1)
 
   // EPIC se
-  const v = (await col('voters').findOne({ epic4: { $ne: null }, part: 7, name_en: / / }))!
+  const v = (await col('voters').findOne({ epic4: { $ne: null }, part: 7, name_en: / / }, { hint: { $natural: 1 } }))!
   const ok = await lookup({ name: v.name_en.toLowerCase(), epic4: v.epic4 })
   assert.equal(ok.body.me.epic, v.epic)
   assert.equal((await lookup({ name: v.name_hi, epic4: v.epic4, device: 'device-test-2' })).body.me.epic, v.epic, 'Hindi naam se bhi')

@@ -76,3 +76,7 @@ yarn-error.log
 
 # llama.rn build ke waqt khud banata hai
 android/app/src/main/assets/ggml-hexagon/
+# scripts/vosk-model.mjs laata hai
+android/app/src/main/assets/model-hi/
+# Voter list (band roop me bhi) git me kabhi nahi
+android/app/src/main/assets/offline/

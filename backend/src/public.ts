@@ -54,7 +54,7 @@ export async function publicRoutes(app: FastifyInstance) {
     return { me: row ? toMe(row) : null, version: p.version, pack: have === p.version ? null : p.pack }
   })
 
-  /** App sirf woh sawal bhejti hai jo samajh nahi aaye ya jin par "jawab galat hai" dabaya gaya. Kisne pucha, yeh save nahi hota. */
+  /** App sirf woh sawal bhejti hai jo samajh nahi aaye. Kisne pucha, yeh save nahi hota. */
   app.post('/questions', async req => {
     await user(req)
     const ops = Questions.parse(req.body).items.flatMap(i => {
